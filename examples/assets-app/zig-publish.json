@@ -1,0 +1,12 @@
+{
+  "toolchain": { "zig": "0.17.1" },
+  "build": [{ "program": "zig", "args": ["build", "install"] }],
+  "assets": [{ "index": "assets", "source": "zig-out/assets", "destination": "content", "suffixes": [".txt"] }],
+  "artifacts": [
+    { "source": "zig-out/defaults.ini", "destination": "settings.ini", "initialize": true },
+    { "source": "zig-out/NOTICE", "destination": "licenses/NOTICE", "kind": "license" }
+  ],
+  "licenses": ["NOTICE"],
+  "preserve": ["dist/data"],
+  "clean": { "light": [".zig-cache"], "full": [".zig-cache"] }
+}

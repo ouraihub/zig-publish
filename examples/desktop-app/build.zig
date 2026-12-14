@@ -1,0 +1,15 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const exe = b.addExecutable(.{
+        .name = "desktop",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("main.zig"),
+            .target = b.standardTargetOptions(.{}),
+            .optimize = b.standardOptimizeOption(.{}),
+        }),
+    });
+    exe.subsystem = .windows;
+    exe.root_module.linkSystemLibrary("user32", .{});
+    b.installArtifact(exe);
+}

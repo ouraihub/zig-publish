@@ -1,5 +1,9 @@
 # zig-publish
 
+[中文接入指南](README_CN.md) · [Console](examples/console-app/) · [Windows GUI subsystem](examples/desktop-app/) · [Assets and initialization](examples/assets-app/)
+
+Run `zig build` here and put `zig-out/bin` on `PATH`. From a trusted example directory, run `zig-publish check`, `zig-publish build --mode none`, then `zig-publish verify`. The two EXE examples run Windows x64 programs during smoke testing.
+
 Standalone, standard-library-only release artifact checker for Zig 0.17.1.
 
 ## Commands

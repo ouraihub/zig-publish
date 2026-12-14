@@ -1,0 +1,56 @@
+{
+  "toolchain": {
+    "zig": "0.17.1"
+  },
+  "target": "x86_64-windows-gnu",
+  "optimize": "ReleaseSafe",
+  "verify": [
+    {
+      "program": "zig",
+      "args": [
+        "fmt",
+        "--check",
+        "build.zig",
+        "main.zig"
+      ]
+    }
+  ],
+  "build": [
+    {
+      "program": "zig",
+      "args": [
+        "build",
+        "{target}",
+        "{optimize}",
+        "install"
+      ]
+    }
+  ],
+  "smoke": [
+    {
+      "program": "zig-out/bin/desktop.exe"
+    }
+  ],
+  "artifacts": [
+    {
+      "source": "zig-out/bin/desktop.exe",
+      "destination": "desktop.exe",
+      "kind": "pe-x64",
+      "subsystem": 2
+    }
+  ],
+  "preserve": [
+    "dist/data",
+    "dist/logs"
+  ],
+  "clean": {
+    "light": [
+      ".zig-cache"
+    ],
+    "full": [
+      ".zig-cache",
+      "zig-out/bin/desktop.exe",
+      "zig-out/bin/desktop.pdb"
+    ]
+  }
+}
