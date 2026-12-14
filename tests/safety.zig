@@ -79,9 +79,9 @@ test "atomic installation preserves ten files and existing initialization, detec
     try put(root, "zig-out/new", "revision one");
     const snap = try install.Snapshot.capture(a, io, root, cfg);
     try ops.check(a, io, root, cfg);
-    try install.run(a, io, root, cfg);
+    try install.run(a, io, root, cfg, null);
     try put(root, "zig-out/new", "revision two");
-    try install.run(a, io, root, cfg);
+    try install.run(a, io, root, cfg, null);
     try expect(root, "dist/app", "revision two");
     try expect(root, "dist/config", "revision one");
     for (0..10) |i| {
@@ -94,7 +94,7 @@ test "atomic installation preserves ten files and existing initialization, detec
     const locked = try root.openFile(io, "dist/app", .{ .mode = .read_write, .lock = .exclusive });
     defer locked.close(io);
     try put(root, "zig-out/new", "revision three");
-    try t.expectError(error.WouldBlock, install.run(a, io, root, cfg));
+    try t.expectError(error.WouldBlock, install.run(a, io, root, cfg, null));
     // A failed install leaves the existing initialized file and user data intact.
     try expect(root, "dist/config", "revision one");
     try expect(root, "dist/data/5", "changed");
@@ -146,20 +146,20 @@ test "existing initializers must pass verification before any peer is replaced" 
     };
     const cfg = Config{ .artifacts = &items };
     try put(root, "dist/config", "");
-    try t.expectError(error.EmptyFile, install.run(a, io, root, cfg));
+    try t.expectError(error.EmptyFile, install.run(a, io, root, cfg, null));
     try expect(root, "dist/app", "old");
     try expect(root, "dist/config", "");
     try put(root, "dist/config", "custom");
     items[1].kind = "pe-x64";
-    try t.expectError(error.InvalidDosHeader, install.run(a, io, root, cfg));
+    try t.expectError(error.InvalidDosHeader, install.run(a, io, root, cfg, null));
     try expect(root, "dist/app", "old");
     items[1].kind = "file";
     items[1].sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    try t.expectError(error.Sha256Mismatch, install.run(a, io, root, cfg));
+    try t.expectError(error.Sha256Mismatch, install.run(a, io, root, cfg, null));
     try expect(root, "dist/app", "old");
     try expect(root, "dist/config", "custom");
     try put(root, "dist/config", "abc");
-    try install.run(a, io, root, cfg);
+    try install.run(a, io, root, cfg, null);
     try expect(root, "dist/app", "new");
     try expect(root, "dist/config", "abc");
 }

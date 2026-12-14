@@ -1,6 +1,8 @@
 const std = @import("std");
 const config = @import("config");
 const verify = @import("verify");
+const rules = @import("rules");
+const runner = @import("runner");
 const testing = std.testing;
 const io = testing.io;
 const Dir = std.Io.Dir;
@@ -14,7 +16,7 @@ fn put(root: Dir, path: []const u8, bytes: []const u8) !void {
 fn expectFindings(root: Dir, cfg: config.Config, count: usize) !void {
     var output = std.Io.Writer.Allocating.init(testing.allocator);
     defer output.deinit();
-    const result = try verify.run(testing.allocator, io, root, cfg, &output.writer);
+    const result = try verify.run(testing.allocator, io, root, cfg, null, &output.writer);
     if (count != result.findings) std.debug.print("{s}", .{output.writer.buffered()});
     try testing.expectEqual(count, result.findings);
 }
@@ -30,6 +32,69 @@ fn peImage(machine: u16, subsystem: u16) [1024]u8 {
     std.mem.writeInt(u16, pe[24..26], if (machine == 0x14c) 0x10b else 0x20b, .little);
     std.mem.writeInt(u16, pe[92..94], subsystem, .little);
     return bytes;
+}
+
+test "release plan accepts only canonical unsigned triples" {
+    const zero = try rules.parseReleaseVersion("0.0.0");
+    try testing.expectEqual(@as(usize, 0), zero.patch);
+    for ([_][]const u8{ "", ".1.2", "1..2", "1.2.", "1.2", "1.2.3.0", "01.2.3", "1.02.3", "1.2.03", "-1.2.3", "1.+2.3", "1.2.3-rc1", "1.2.3+build", "1.2.3_0", "1.2.3\n", "v1.2.3", "18446744073709551616.2.3" }) |bad| {
+        try testing.expectError(error.InvalidReleaseVersion, rules.parseReleaseVersion(bad));
+    }
+}
+
+test "only an exact release argument is expanded or removed, preserving later arguments" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var env = std.process.Environ.Map.init(a);
+    defer env.deinit();
+    const command: config.Command = .{ .program = "zig", .args = &.{ "build", "{release-version}", "x{release-version}", "{target}" } };
+    const cfg: config.Config = .{ .target = "native" };
+    const plain = try runner.arguments(a, &env, cfg, command, null);
+    try testing.expectEqualDeep(@as([]const []const u8, &.{ "zig", "build", "x{release-version}", "-Dtarget=native" }), plain);
+    const planned = try runner.arguments(a, &env, cfg, command, try rules.parseReleaseVersion("1.0.65536"));
+    try testing.expectEqualDeep(@as([]const []const u8, &.{ "zig", "build", "-Drelease-version=1.0.65536", "x{release-version}", "-Dtarget=native" }), planned);
+}
+
+test "release check requires PE and a plan; a PE without version info fails closed" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var item: config.Artifact = .{ .source = "app.exe", .destination = "app.exe", .check_release_version = true };
+    try testing.expectError(error.ReleaseVersionRequiresPE, rules.checkVerificationMetadata(item));
+    item.kind = "pe-x64";
+    try put(tmp.dir, item.source, &peImage(0x8664, 3));
+    const cfg: config.Config = .{ .artifacts = &.{item} };
+    try expectFindings(tmp.dir, cfg, 0);
+    var output = std.Io.Writer.Allocating.init(testing.allocator);
+    defer output.deinit();
+    const v = try rules.parseReleaseVersion("1.2.3");
+    const result = try verify.run(testing.allocator, io, tmp.dir, cfg, v, &output.writer);
+    try testing.expectEqual(@as(usize, 1), result.findings);
+    item.check_release_version = false;
+    try verify.checkArtifact(testing.allocator, io, tmp.dir, item.source, item, v);
+}
+
+test "both fixed versions must match all four words without truncation" {
+    const pe = verify.pe_version;
+    const expected = try pe.expectedVersion(try rules.parseReleaseVersion("65535.2.65535"));
+    try testing.expectEqual([2]u32{ 0xffff0002, 0xffff0000 }, expected);
+    for ([_][]const u8{ "65536.0.0", "0.65536.0", "0.0.65536" }) |bad| {
+        try testing.expectError(error.ReleaseVersionOverflow, pe.expectedVersion(try rules.parseReleaseVersion(bad)));
+    }
+    var fixed = [_]u32{ 0xfeef04bd, 0x10000, 0xffff0002, 0xffff0000, 0xffff0002, 0xffff0000, 0, 0, 0, 0, 0, 0, 0 };
+    const bytes = std.mem.asBytes(&fixed);
+    try pe.checkFixed(bytes, expected);
+    try testing.expectError(error.InvalidVersionInfo, pe.checkFixed(bytes[0..24], expected));
+    for (2..6) |i| {
+        fixed[i] ^= 1;
+        try testing.expectError(error.ReleaseVersionMismatch, pe.checkFixed(bytes, expected));
+        fixed[i] ^= 1;
+    }
+    fixed[1] = 0;
+    try testing.expectError(error.InvalidVersionInfo, pe.checkFixed(bytes, expected));
+    fixed[1] = 0x10000;
+    fixed[0] = 0;
+    try testing.expectError(error.InvalidVersionInfo, pe.checkFixed(bytes, expected));
 }
 
 test "Query: GUI x64 image, pinned dependency and nonempty license" {

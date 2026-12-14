@@ -88,7 +88,7 @@ fn destination(a: Allocator, name: Str) !Str {
     return std.fmt.allocPrint(a, "dist/{s}", .{name});
 }
 
-pub fn run(a: Allocator, io: Io, root: Io.Dir, cfg: Config) !void {
+pub fn run(a: Allocator, io: Io, root: Io.Dir, cfg: Config, version: ?std.SemanticVersion) !void {
     // Probe all existing targets first so a busy target cannot partially upgrade its peers.
     for (cfg.artifacts) |item| {
         const dest = try destination(a, item.destination);
@@ -98,7 +98,7 @@ pub fn run(a: Allocator, io: Io, root: Io.Dir, cfg: Config) !void {
         const info = try paths.stat(io, root, dest) orelse continue;
         if (info.kind != .file) return error.ExpectedFile;
         if (item.initialize) {
-            try verify.checkArtifact(a, io, root, dest, item);
+            try verify.checkArtifact(a, io, root, dest, item, version);
             continue;
         }
         const handle = try root.openFile(io, dest, .{ .mode = .read_write, .follow_symlinks = false, .lock = .exclusive, .lock_nonblocking = true });

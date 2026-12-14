@@ -6,9 +6,10 @@ const rules = @import("rules");
 const Io = std.Io;
 const eql = std.mem.eql;
 
+pub const pe_version = @import("pe_version.zig");
 pub const Result = struct { findings: usize = 0 };
 
-pub fn run(allocator: std.mem.Allocator, io: Io, root: Io.Dir, cfg: config.Config, out: anytype) !Result {
+pub fn run(allocator: std.mem.Allocator, io: Io, root: Io.Dir, cfg: config.Config, version: ?std.SemanticVersion, out: anytype) !Result {
     var result: Result = .{};
     for (cfg.licenses) |name| {
         _ = checkFile(io, root, name) catch |err| {
@@ -18,7 +19,7 @@ pub fn run(allocator: std.mem.Allocator, io: Io, root: Io.Dir, cfg: config.Confi
         };
     }
     for (cfg.artifacts) |artifact| {
-        checkArtifact(allocator, io, root, artifact.source, artifact) catch |err| {
+        checkArtifact(allocator, io, root, artifact.source, artifact, version) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
             try out.print("verify {s} -> {s} ({s}): {s}\n", .{ artifact.source, artifact.destination, artifact.kind, @errorName(err) });
             result.findings += 1;
@@ -35,7 +36,7 @@ fn checkFile(io: Io, root: Io.Dir, name: []const u8) !u64 {
     return stat.size;
 }
 
-pub fn checkArtifact(allocator: std.mem.Allocator, io: Io, root: Io.Dir, path: []const u8, a: config.Artifact) !void {
+pub fn checkArtifact(allocator: std.mem.Allocator, io: Io, root: Io.Dir, path: []const u8, a: config.Artifact, version: ?std.SemanticVersion) !void {
     try paths.validate(a.destination);
     const size = try checkFile(io, root, path);
     const kind = try rules.checkVerificationMetadata(a);
@@ -44,7 +45,12 @@ pub fn checkArtifact(allocator: std.mem.Allocator, io: Io, root: Io.Dir, path: [
     if (machine == null and !zip and a.sha256 == null) return;
     const file = try root.openFile(io, path, .{ .follow_symlinks = false, .allow_directory = false });
     defer file.close(io);
-    if (machine) |target| try checkPE(io, file, size, target, a.subsystem);
+    if (machine) |target| {
+        try checkPE(io, file, size, target, a.subsystem);
+        if (a.check_release_version) {
+            if (version) |v| try pe_version.check(allocator, file, v);
+        }
+    }
     if (zip) try checkZip(allocator, io, file, size, a.entries);
     if (a.sha256) |hex| try checkHash(io, file, size, hex);
 }

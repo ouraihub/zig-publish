@@ -5,6 +5,7 @@ pub const Artifact = struct {
     sha256: ?[]const u8 = null,
     entries: []const []const u8 = &.{},
     subsystem: ?u16 = null,
+    check_release_version: bool = false,
     initialize: bool = false,
 };
 

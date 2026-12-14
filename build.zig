@@ -96,7 +96,12 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/verify_tests.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{ .{ .name = "config", .module = config }, .{ .name = "verify", .module = verify } },
+        .imports = &.{
+            .{ .name = "config", .module = config },
+            .{ .name = "verify", .module = verify },
+            .{ .name = "rules", .module = rules },
+            .{ .name = "runner", .module = runner },
+        },
     }) });
     test_step.dependOn(&b.addRunArtifact(fixtures).step);
     test_step.dependOn(&b.addRunArtifact(verify_fixtures).step);

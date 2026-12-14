@@ -67,11 +67,12 @@ fn execute(a: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map
     }
     stage.* = .verify;
     const source = if (opts.release_plan) |plan| try receipt.input(a, io, plan, opts.file) else null;
+    const version = if (source) |input| try rules.parseReleaseVersion(input.proposed_version) else null;
     if (opts.command == .verify) {
         const files = try a.dupe(config.Artifact, cfg.artifacts);
         for (files) |*item| item.source = try std.fmt.allocPrint(a, "dist/{s}", .{item.destination});
         cfg.artifacts = files;
-        if ((try verify.run(a, io, root, cfg, out)).findings != 0) return error.InvalidArtifact;
+        if ((try verify.run(a, io, root, cfg, version, out)).findings != 0) return error.InvalidArtifact;
         if (source) |input| try receipt.finish(a, io, cfg, input, false);
         try out.print("verified {d} installed files\n", .{files.len});
         return;
@@ -83,18 +84,18 @@ fn execute(a: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map
     stage.* = .preserve;
     const before = try install.Snapshot.capture(a, io, root, cfg);
     stage.* = .checks;
-    try runner.run(a, io, env, cfg, cfg.verify);
+    try runner.run(a, io, env, cfg, cfg.verify, version);
     stage.* = .build;
-    try runner.run(a, io, env, cfg, cfg.build);
+    try runner.run(a, io, env, cfg, cfg.build, version);
     stage.* = .smoke;
-    try runner.run(a, io, env, cfg, cfg.smoke);
+    try runner.run(a, io, env, cfg, cfg.smoke, version);
     stage.* = .verify;
     try operations.check(a, io, root, cfg);
-    if ((try verify.run(a, io, root, cfg, out)).findings != 0) return error.InvalidArtifact;
+    if ((try verify.run(a, io, root, cfg, version, out)).findings != 0) return error.InvalidArtifact;
     stage.* = .preserve;
     try before.confirm(io, root);
     stage.* = .install;
-    try install.run(a, io, root, cfg);
+    try install.run(a, io, root, cfg, version);
     stage.* = .preserve;
     try before.confirm(io, root);
     if (source) |input| {

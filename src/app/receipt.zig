@@ -10,8 +10,9 @@ const file = "zig-out/zig-publish-receipt.json";
 const Sha = std.crypto.hash.sha2.Sha256;
 const Hex = [64]u8;
 
-const Plan = struct { schema: u32, repository: Str, code_head: Str };
-const Input = struct { code_head: Str, plan_sha256: Hex, manifest_sha256: Hex };
+// A byte slice alone would also accept an array of JSON integers.
+const Plan = struct { schema: u32, repository: Str, code_head: Str, proposed_version: std.json.Value };
+const Input = struct { code_head: Str, proposed_version: Str, plan_sha256: Hex, manifest_sha256: Hex };
 const Artifact = struct {
     destination: Str,
     sha256: Hex,
@@ -38,6 +39,7 @@ pub fn input(a: Allocator, io: Io, plan_path: Str, manifest: Str) !Input {
     try paths.ensureNoSymlink(io, root, file);
     const bytes = try root.readFileAlloc(io, plan_path, a, .limited(4 * 1024 * 1024));
     const plan = try std.json.parseFromSliceLeaky(Plan, a, bytes, .{ .ignore_unknown_fields = true });
+    if (plan.proposed_version != .string) return error.InvalidReleaseVersion;
     if (plan.schema != 1 or (plan.code_head.len != 40 and plan.code_head.len != 64)) return error.InvalidPlan;
     for (plan.code_head) |ch| if (!std.ascii.isHex(ch)) return error.InvalidPlan;
     const actual = try git(a, io, &.{ "rev-parse", "--verify", try std.fmt.allocPrint(a, "{s}^{{commit}}", .{plan.code_head}) });
@@ -55,6 +57,7 @@ pub fn input(a: Allocator, io: Io, plan_path: Str, manifest: Str) !Input {
     Sha.hash(bytes, &sum, .{});
     return .{
         .code_head = plan.code_head,
+        .proposed_version = plan.proposed_version.string,
         .plan_sha256 = std.fmt.bytesToHex(sum, .lower),
         .manifest_sha256 = std.fmt.bytesToHex(try install.digest(io, root, manifest), .lower),
     };

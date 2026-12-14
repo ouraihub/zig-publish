@@ -111,8 +111,15 @@ pub fn zipManifest(a: std.mem.Allocator, names: []const Str) !std.StringHashMapU
 pub fn checkVerificationMetadata(item: config.Artifact) !ArtifactKind {
     const kind = try ArtifactKind.parse(item.kind);
     if (item.subsystem != null and kind.machine() == null) return error.SubsystemRequiresPE;
+    if (item.check_release_version and kind.machine() == null) return error.ReleaseVersionRequiresPE;
     if (item.entries.len != 0 and kind != .zip) return error.EntriesRequireZip;
     return kind;
+}
+
+pub fn parseReleaseVersion(text: Str) !std.SemanticVersion {
+    // SemanticVersion also accepts suffixes and its integer parser allows underscores.
+    for (text) |ch| if (ch != '.' and !std.ascii.isDigit(ch)) return error.InvalidReleaseVersion;
+    return std.SemanticVersion.parse(text) catch return error.InvalidReleaseVersion;
 }
 
 pub fn validateCommands(cfg: config.Config) !void {

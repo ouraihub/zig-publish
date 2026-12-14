@@ -34,7 +34,7 @@ test "verify ordinary artifact and reject traversal" {
     var output = std.Io.Writer.Allocating.init(testing.allocator);
     defer output.deinit();
     const w = &output.writer;
-    try testing.expectEqual(@as(usize, 0), (try verify.run(testing.allocator, testing.io, tmp.dir, cfg, w)).findings);
+    try testing.expectEqual(@as(usize, 0), (try verify.run(testing.allocator, testing.io, tmp.dir, cfg, null, w)).findings);
     try testing.expectError(error.UnsafePath, paths.validate("../outside"));
 }
 
@@ -55,5 +55,5 @@ test "a truncated executable cannot pass with only MZ and an AMD64 signature" {
     var output = std.Io.Writer.Allocating.init(testing.allocator);
     defer output.deinit();
     const w = &output.writer;
-    try testing.expectEqual(@as(usize, 1), (try verify.run(testing.allocator, testing.io, tmp.dir, cfg, w)).findings);
+    try testing.expectEqual(@as(usize, 1), (try verify.run(testing.allocator, testing.io, tmp.dir, cfg, null, w)).findings);
 }
