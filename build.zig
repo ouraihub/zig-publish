@@ -74,6 +74,12 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "workflow", .module = workflow }},
     });
+    const diagnostics = b.createModule(.{
+        .root_source_file = b.path("src/diagnostics.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    for ([_]*std.Build.Module{ main, runner, tools, workflow }) |module| module.addImport("diagnostics", diagnostics);
     const exe = b.addExecutable(.{ .name = "zig-publish", .root_module = main });
     const options = b.addOptions();
     options.addOption([]const u8, "version", @import("build.zig.zon").version);
@@ -108,6 +114,7 @@ pub fn build(b: *std.Build) void {
     }) });
     test_step.dependOn(&b.addRunArtifact(fixtures).step);
     test_step.dependOn(&b.addRunArtifact(verify_fixtures).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = diagnostics })).step);
 }
 
 /// Run the CLI from the consuming project, not the dependency checkout.

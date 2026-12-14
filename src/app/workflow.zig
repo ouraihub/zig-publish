@@ -91,7 +91,8 @@ fn execute(a: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map
     const source = if (opts.release_plan) |plan| try receipt.input(a, io, plan, opts.file) else null;
     if (source != null and opts.command == .build) {
         const tracked = try std.process.run(a, io, .{ .argv = &.{ "git", "--no-optional-locks", "ls-files", "-z", "--", "zig-out/" }, .stdout_limit = .limited(1024 * 1024) });
-        if (tracked.term != .exited or tracked.term.exited != 0 or tracked.stdout.len != 0) return error.TrackedStagingFiles;
+        if (!tracked.term.success()) @import("diagnostics").child("git", if (tracked.term == .exited) tracked.term.exited else 128, null, tracked.stderr);
+        if (!tracked.term.success() or tracked.stdout.len != 0) return error.TrackedStagingFiles;
     }
     const version = if (source) |input| try rules.parseReleaseVersion(input.proposed_version) else null;
     if (opts.command == .verify or opts.no_build) {

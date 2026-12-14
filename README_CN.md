@@ -21,6 +21,8 @@ zig-publish build
 
 没有清单？标准 Windows 单程序项目在项目根执行 **`zig-publish init`**。运行用 `zig-publish run`，复用已安装文件用 `zig-publish run --no-build`。找不到命令时先[安装](docs/01-快速开始.md)，非标准项目参见[完整清单](docs/02-已有项目接入指南.md)。
 
+命令失败时，终端显示本机日志路径。执行 `zig-publish logs --last` 查看最近一次失败，`zig-publish logs --open` 打开文件夹。[日志管理与隐私](docs/05-命令行与故障排查.md#本机异常日志)
+
 ## 项目维护者参考
 
 | 需要做什么 | 使用哪份指南 | 可复制示例 |

@@ -2,6 +2,8 @@
 
 [MIT License](LICENSE)
 
+Failed commands print a local log path on stderr. Run `zig-publish logs` to list logs, `logs --last` to read the latest, `logs --open` to open their folder, or `logs --clean` to clear this tool's logs across projects. Logs include the working directory; review before sharing.
+
 [在自己的项目里怎样写 zig-publish.json？](docs/02-已有项目接入指南.md) · [中文指南](README_CN.md) · [Console](examples/console-app/) · [Windows GUI subsystem](examples/desktop-app/) · [Assets and initialization](examples/assets-app/)
 
 Run **`zig-publish build`** in a trusted project with `zig-publish.json`. Find the verified files in `dist/`. `zig-publish clean` previews cleanup; `zig-publish clean --apply` performs it.

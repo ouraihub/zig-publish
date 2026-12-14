@@ -28,7 +28,10 @@ fn git(a: Allocator, io: Io, args: []const Str) !Str {
         .stdout_limit = .limited(1024 * 1024),
         .stderr_limit = .limited(65536),
     });
-    if (result.term != .exited or result.term.exited != 0) return error.UnverifiedSource;
+    if (!result.term.success()) {
+        @import("diagnostics").child("git", if (result.term == .exited) result.term.exited else 128, null, result.stderr);
+        return error.UnverifiedSource;
+    }
     return std.mem.trimEnd(u8, result.stdout, "\r\n");
 }
 

@@ -24,11 +24,7 @@ pub fn launch(a: std.mem.Allocator, io: std.Io, name: Str, args: []const Str) !u
     const argv = try a.alloc(Str, args.len + 1);
     argv[0] = try std.Io.Dir.cwd().realPathFileAlloc(io, rel, a);
     @memcpy(argv[1..], args);
-    var child = try std.process.spawn(io, .{ .argv = argv, .stdin = .inherit, .stdout = .inherit, .stderr = .inherit });
-    const status = child.wait(io) catch |err| {
-        child.kill(io);
-        return err;
-    };
+    const status = try execute(io, .{ .argv = argv }, "application", null);
     if (status != .exited) return error.ApplicationTerminated;
     return status.exited;
 }
@@ -81,16 +77,23 @@ pub fn run(a: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map
         if (std.mem.indexOfAny(u8, command.program, "/\\") != null) try fs_paths.ensureNoSymlink(io, .cwd(), command.program);
         const argv = try arguments(a, env, cfg, command, version);
         std.debug.print("  command {d}: {s}\n", .{ i + 1, command.program });
-        var child = try std.process.spawn(io, .{
+        const term = try execute(io, .{
             .argv = argv,
             .stdin = .ignore,
             .environ_map = if (override != null) &child_env else null,
-        });
-        errdefer child.kill(io);
-        const term = try child.wait(io);
+        }, command.program, i + 1);
         if (term != .exited or term.exited != 0) {
             std.debug.print("  child: {any}\n", .{term});
             return error.CommandFailed;
         }
     }
+}
+
+fn execute(io: std.Io, options: std.process.SpawnOptions, program: Str, index: ?usize) !std.process.Child.Term {
+    // Direct inheritance keeps terminal behavior and avoids waiting for descendants' EOF.
+    var child = try std.process.spawn(io, options);
+    defer child.kill(io);
+    const status = try child.wait(io);
+    if (!status.success()) @import("diagnostics").child(program, if (status == .exited) status.exited else 128, index, "");
+    return status;
 }

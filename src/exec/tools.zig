@@ -20,7 +20,10 @@ pub fn probe(a: Allocator, io: std.Io, env: *const std.process.Environ.Map, cfg:
             const bin = try executable(env, name);
             const arg = if (comptime std.mem.eql(u8, name, "zig")) "version" else "--version";
             const res = try std.process.run(a, io, .{ .argv = &.{ bin, arg }, .stdout_limit = .limited(1024), .stderr_limit = .limited(4096) });
-            if (res.term != .exited or res.term.exited != 0) return error.ProbeFailed;
+            if (!res.term.success()) {
+                @import("diagnostics").child(name, if (res.term == .exited) res.term.exited else 128, null, res.stderr);
+                return error.ProbeFailed;
+            }
             const version = std.mem.trim(u8, res.stdout, " \r\n\t");
             const is_node = comptime std.mem.eql(u8, name, "node");
             const actual = if (is_node and std.mem.startsWith(u8, version, "v")) version[1..] else version;

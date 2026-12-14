@@ -1,6 +1,7 @@
 const std = @import("std");
 const workflow = @import("workflow");
 const Options = workflow.Options;
+const Log = @import("diagnostics").Log;
 const eq = std.mem.eql;
 const usage =
     \\usage: zig-publish <command> [options]
@@ -10,6 +11,7 @@ const usage =
     \\  run [--no-build] [--app NAME] [-- ARGS...]  run an installed application
     \\  verify                          check installed files
     \\  clean [--mode none|light|full] [--dry-run|--apply]  preview unless applied
+    \\  logs [--last | --open | --clean]  manage local failure logs
     \\  build and verify: --planned or --release-plan FILE
     \\  -h, --help   -V, --version   --verbose   -c, --config FILE
     \\Example: zig-publish init, then zig-publish run
@@ -63,7 +65,7 @@ fn parse(args: []const []const u8) !Options {
     return result;
 }
 
-fn exit(failure: workflow.Failure) noreturn {
+fn exit(log: Log, failure: workflow.Failure) noreturn {
     std.debug.print("stage={s} error={s}\n", .{ @tagName(failure.stage), @errorName(failure.cause) });
     const tip: []const u8 = switch (failure.cause) {
         error.InvalidConfig => "Check zig-publish.json or run zig-publish init in the project root.\n",
@@ -76,19 +78,22 @@ fn exit(failure: workflow.Failure) noreturn {
         else => if (failure.stage == .usage) usage else "Run zig-publish --help for options.\n",
     };
     std.debug.print("{s}", .{tip});
-    std.process.exit(@backingInt(failure.stage));
+    log.fail(@tagName(failure.stage), failure.cause, @backingInt(failure.stage));
 }
 
 pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
-    const args = try init.minimal.args.toSlice(a);
+    var log = Log.begin(init, "zig-publish", @import("cli_options").version);
+    const args = init.minimal.args.toSlice(a) catch |err| log.fail("usage", err, 2);
+    if (args.len > 1 and eq(u8, args[1], "logs")) return log.manage(args[2..]);
     const stdout = std.Io.File.stdout();
     if (args.len == 1 or eq(u8, args[1], "-h") or eq(u8, args[1], "--help") or
-        (args.len == 3 and (eq(u8, args[2], "-h") or eq(u8, args[2], "--help")))) return stdout.writeStreamingAll(init.io, usage);
-    if (eq(u8, args[1], "--version") or eq(u8, args[1], "-V")) return stdout.writeStreamingAll(init.io, "zig-publish " ++ @import("cli_options").version ++ "\n");
-    var opts = parse(args) catch |err| exit(.{ .stage = .usage, .cause = err });
+        (args.len == 3 and (eq(u8, args[2], "-h") or eq(u8, args[2], "--help")))) return stdout.writeStreamingAll(init.io, usage) catch |err| log.fail("output", err, 1);
+    if (eq(u8, args[1], "--version") or eq(u8, args[1], "-V")) return stdout.writeStreamingAll(init.io, "zig-publish " ++ @import("cli_options").version ++ "\n") catch |err| log.fail("output", err, 1);
+    if (std.meta.stringToEnum(Options.Command, args[1])) |cmd| log.command = @tagName(cmd);
+    var opts = parse(args) catch |err| exit(log, .{ .stage = .usage, .cause = err });
     if (init.environ_map.get("ZIG_PUBLISH_BUILD_STEP") != null) {
-        if (opts.apply) exit(.{ .stage = .usage, .cause = error.ActiveBuildCache });
+        if (opts.apply) exit(log, .{ .stage = .usage, .cause = error.ActiveBuildCache });
         if (opts.command == .build) opts.mode = .none;
     }
     if (opts.verbose) std.debug.print("zig-publish: {s}, config={s}, mode={s}\n", .{ @tagName(opts.command), opts.file, @tagName(opts.mode) });
@@ -96,9 +101,9 @@ pub fn main(init: std.process.Init) !void {
     var writer = stdout.writer(init.io, &buf);
     const out = &writer.interface;
     const outcome = workflow.run(a, init.io, init.environ_map, opts, out);
-    try out.flush();
+    out.flush() catch |err| if (outcome == .exited and outcome.exited == 0) log.fail("output", err, 1);
     switch (outcome) {
-        .failed => |failure| exit(failure),
-        .exited => |code| if (code != 0) std.process.exit(code),
+        .failed => |failure| exit(log, failure),
+        .exited => |code| if (code != 0) log.fail("launch", error.ApplicationExited, code),
     }
 }
