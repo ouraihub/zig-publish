@@ -1,16 +1,26 @@
 # zig-publish
 
-[中文接入指南](README_CN.md) · [Console](examples/console-app/) · [Windows GUI subsystem](examples/desktop-app/) · [Assets and initialization](examples/assets-app/)
+[MIT License](LICENSE)
 
-Run `zig build` here and put `zig-out/bin` on `PATH`. From a trusted example directory, run `zig-publish check`, `zig-publish build --mode none`, then `zig-publish verify`. The two EXE examples run Windows x64 programs during smoke testing.
+[在自己的项目里怎样写 zig-publish.json？](docs/02-已有项目接入指南.md) · [中文指南](README_CN.md) · [Console](examples/console-app/) · [Windows GUI subsystem](examples/desktop-app/) · [Assets and initialization](examples/assets-app/)
+
+Run **`zig-publish build`** in a trusted project with `zig-publish.json`. Find the verified files in `dist/`. `zig-publish clean` previews cleanup; `zig-publish clean --apply` performs it.
+
+To install from source, run `zig build` here and put `zig-out/bin` on `PATH`. The two EXE examples run Windows x64 programs during smoke testing.
 
 Standalone, standard-library-only release artifact checker for Zig 0.17.1.
+
+Planned EXE builds and verification require a full manifest with `{release-version}` in the build arguments and `check_release_version: true` on each EXE. Rebuild schema 1 receipts: schema 2 requires fresh declared staging outputs. `run` returns the application's normal exit code; tool launch failures use `stage=launch` and code 12.
+
+After building with `zig build install`, run `python -B tests/cli_flow.py` on Windows x64 to check static target discovery and child exit codes in a disposable project.
 
 ## Commands
 
 Run from a consumer repository root:
 
 ```text
+zig-publish init [--name NAME] [--dry-run]
+zig-publish run [--no-build] [--app NAME] [-- ARGS...]
 zig-publish check [--config zig-publish.json]
 zig-publish build [--mode none|light|full] [--config zig-publish.json] [--release-plan FILE]
 zig-publish clean [--mode none|light|full] [--dry-run|--apply] [--config zig-publish.json]
@@ -20,6 +30,8 @@ zig-publish verify [--config zig-publish.json] [--release-plan FILE]
 `check` validates the manifest. `verify` checks installed files in `dist/` against the declared artifact kinds, PE architecture and subsystem, SHA-256 digests, and ZIP entry lists. Paths must be relative to the project root. Traversal, symlinks, junctions, and hard-linked files are rejected.
 
 `build` runs the declared tool version probes, checks, build and smoke commands, then verifies and installs artifacts. Use trusted manifests for `build`: commands run as argv. The default post-install cleanup mode is `light`. `clean` defaults to `full` and previews unless `--apply` is given. Mode `none` skips cleanup. `clean.light` and `clean.full` are separate explicit lists.
+
+For a standard Windows executable use `zig-publish init`, then `zig-publish run`. This starts the declared executable after installation, keeping the cache. `--no-build` verifies the installed set first. Use `--app NAME` without the `.exe` suffix for multiple applications. Only use trusted projects. `--planned` is shorthand for `--release-plan .zig-release/plan.json` on build and verify.
 
 For a reviewed release, run `zig-publish build --release-plan .zig-release/plan.json` from a clean Git root, then `zig-publish verify --release-plan .zig-release/plan.json`. The trusted build records the plan, code revision, manifest and installed SHA-256 digests in `zig-out/zig-publish-receipt.json`. Keep build outputs ignored by Git. Committed documentation changes are allowed; another code revision, changed outputs or missing receipt require rebuilding. Ordinary `verify` checks structure only. Local receipts detect stale builds, not deliberate forgery.
 

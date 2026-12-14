@@ -34,6 +34,43 @@ fn peImage(machine: u16, subsystem: u16) [1024]u8 {
     return bytes;
 }
 
+test "planned EXEs require version injection and PE version checks together" {
+    var files = [_]config.Artifact{.{ .source = "zig-out/bin/editor.exe", .destination = "editor.exe", .kind = "pe-x64" }};
+    var cfg = config.Config{ .artifacts = &files };
+    try testing.expectError(error.MissingVersionPolicy, rules.requireVersionPolicy(cfg));
+    files[0].check_release_version = true;
+    try testing.expectError(error.MissingVersionPolicy, rules.requireVersionPolicy(cfg));
+    cfg.build = &.{.{ .program = "zig", .args = &.{ "build", "{release-version}" } }};
+    try rules.requireVersionPolicy(cfg);
+    files[0].check_release_version = false;
+    try testing.expectError(error.MissingVersionPolicy, rules.requireVersionPolicy(cfg));
+}
+
+test "single executable supports Zig command line optimization spellings" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "ReleaseSafe", "safe" }) |mode| {
+        const cfg = try (config.Simple{ .name = "editor", .optimize = mode }).expand(a);
+        try testing.expectEqualStrings("zig-out/bin/editor.exe", cfg.artifacts[0].source);
+        try testing.expectEqualStrings("editor.exe", cfg.artifacts[0].destination);
+        try testing.expectEqualStrings("pe-x64", cfg.artifacts[0].kind);
+    }
+    try testing.expectError(error.UnsupportedTarget, (config.Simple{ .name = "editor", .target = "x86_64-windowsbad" }).expand(a));
+}
+
+test "run selects a unique declared application and rejects external paths" {
+    const files = [_]config.Artifact{
+        .{ .source = "zig-out/a.exe", .destination = "a.exe", .kind = "pe-x64" },
+        .{ .source = "zig-out/b.exe", .destination = "demos/b.exe", .kind = "pe-x64" },
+        .{ .source = "zig-out/init.exe", .destination = "init.exe", .initialize = true },
+    };
+    try testing.expectError(error.SelectApplication, runner.application(&files, null));
+    try testing.expectError(error.SelectApplication, runner.application(&files, "../a"));
+    try testing.expectError(error.SelectApplication, runner.application(&files, "init"));
+    try testing.expectEqualStrings("demos/b.exe", try runner.application(&files, "b"));
+}
+
 test "release plan accepts only canonical unsigned triples" {
     const zero = try rules.parseReleaseVersion("0.0.0");
     try testing.expectEqual(@as(usize, 0), zero.patch);

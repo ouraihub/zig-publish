@@ -6,7 +6,7 @@ const Config = @import("config").Config;
 const Str = []const u8;
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
-const file = "zig-out/zig-publish-receipt.json";
+pub const file = "zig-out/zig-publish-receipt.json";
 const Sha = std.crypto.hash.sha2.Sha256;
 const Hex = [64]u8;
 
@@ -74,7 +74,8 @@ pub fn finish(a: Allocator, io: Io, cfg: Config, source: Input, building: bool) 
     }
     std.mem.sort(Artifact, artifacts, {}, Artifact.less);
     const bytes = try std.json.Stringify.valueAlloc(a, .{
-        .schema = 1,
+        // V1 did not guarantee fresh staging. Rebuild rather than trusting old receipts.
+        .schema = 2,
         .source = source,
         .target = cfg.target,
         .optimize = cfg.optimize,

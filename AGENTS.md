@@ -5,5 +5,5 @@
 - Commands operate from a consumer repository root and use only declared relative paths.
 - Refuse absolute paths, traversal, symlinks and junctions; never follow links while cleaning.
 - `clean` is preview-only unless `--apply` is explicit.
-- Only explicit `build` executes trusted repository commands as argv. No shell interpolation, Git publication or implicit builds. Check/verify may probe tool versions only.
+- Only `build` and explicit `run` execute trusted project commands as argv. `run --no-build` verifies the declared installed executable first. No shell interpolation or Git publication. `init` only inspects files; check/verify may probe tool versions only.
 - Focused tests use temporary fixtures; do not commit release artifacts or caches.

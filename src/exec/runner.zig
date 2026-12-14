@@ -1,9 +1,37 @@
-//! The consuming project owns commands. Only `build` can start these processes.
+//! Build commands and explicit, verified application launches use direct argv.
 const std = @import("std");
 const tools = @import("tools");
 const config = @import("config");
 const fs_paths = @import("fs_paths");
 const Str = []const u8;
+
+pub fn application(files: []const config.Artifact, wanted: ?Str) !Str {
+    var chosen: ?Str = null;
+    for (files) |file| {
+        const leaf = std.fs.path.basenamePosix(file.destination);
+        if (!std.ascii.endsWithIgnoreCase(leaf, ".exe") or file.initialize or
+            !(std.mem.eql(u8, file.kind, "file") or std.mem.startsWith(u8, file.kind, "pe-"))) continue;
+        if (wanted) |name| if (!std.ascii.eqlIgnoreCase(name, leaf[0 .. leaf.len - 4])) continue;
+        if (chosen != null) return error.SelectApplication;
+        chosen = file.destination;
+    }
+    return chosen orelse error.SelectApplication;
+}
+
+pub fn launch(a: std.mem.Allocator, io: std.Io, name: Str, args: []const Str) !u8 {
+    const rel = try std.fmt.allocPrint(a, "dist/{s}", .{name});
+    try fs_paths.ensureNoSymlink(io, .cwd(), rel);
+    const argv = try a.alloc(Str, args.len + 1);
+    argv[0] = try std.Io.Dir.cwd().realPathFileAlloc(io, rel, a);
+    @memcpy(argv[1..], args);
+    var child = try std.process.spawn(io, .{ .argv = argv, .stdin = .inherit, .stdout = .inherit, .stderr = .inherit });
+    const status = child.wait(io) catch |err| {
+        child.kill(io);
+        return err;
+    };
+    if (status != .exited) return error.ApplicationTerminated;
+    return status.exited;
+}
 
 fn sdk(a: std.mem.Allocator, env: *const std.process.Environ.Map) !Str {
     if (env.get("WEBVIEW2_SDK")) |s| {

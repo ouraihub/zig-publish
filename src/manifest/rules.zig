@@ -122,6 +122,21 @@ pub fn parseReleaseVersion(text: Str) !std.SemanticVersion {
     return std.SemanticVersion.parse(text) catch return error.InvalidReleaseVersion;
 }
 
+/// A receipt is not proof of the executable's version. Require both ends of the contract.
+pub fn requireVersionPolicy(cfg: config.Config) !void {
+    var injected = false;
+    for (cfg.build) |command| {
+        for (command.args) |arg| if (std.mem.eql(u8, arg, "{release-version}")) {
+            injected = true;
+            break;
+        };
+    }
+    for (cfg.artifacts) |item| {
+        if (std.ascii.endsWithIgnoreCase(item.destination, ".exe") and
+            (!injected or !item.check_release_version or item.initialize)) return error.MissingVersionPolicy;
+    }
+}
+
 pub fn validateCommands(cfg: config.Config) !void {
     for ([_][]const config.Command{ cfg.verify, cfg.build, cfg.smoke }) |commands| {
         for (commands) |command| {

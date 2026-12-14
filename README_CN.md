@@ -2,7 +2,26 @@
 
 # zig-publish：从构建到本地交付
 
-在消费项目根读取 `zig-publish.json`。它能执行项目声明的检查、构建和冒烟，把暂存文件安装到 `dist/`，再按白名单清理。它不创建 Git 标签，不上传产物，也不需要在消费项目链接 Zig 模块。
+[MIT 许可证](LICENSE)
+
+**终端命令｜在有 `zig-publish.json` 的项目根目录打包：**
+
+```powershell
+zig-publish build
+```
+
+成品在 `dist/`。这一条命令已经执行项目配置的检查、构建、冒烟、安装与核验，成功后按 `light` 清理。只对可信项目执行。不会上传文件、打标签或推送 Git。
+
+| 其他操作（按需选一条） | 项目根终端命令 |
+|---|---|
+| 打包并保留缓存 | `zig-publish build --mode none` |
+| 只核对已安装文件 | `zig-publish verify` |
+| 预览清理范围 | `zig-publish clean` |
+| 确认清理清单内的缓存和暂存文件 | `zig-publish clean --apply` |
+
+没有清单？标准 Windows 单程序项目在项目根执行 **`zig-publish init`**。运行用 `zig-publish run`，复用已安装文件用 `zig-publish run --no-build`。找不到命令时先[安装](docs/01-快速开始.md)，非标准项目参见[完整清单](docs/02-已有项目接入指南.md)。
+
+## 项目维护者参考
 
 | 需要做什么 | 使用哪份指南 | 可复制示例 |
 |---|---|---|

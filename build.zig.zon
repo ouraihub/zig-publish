@@ -3,5 +3,5 @@
     .version = "0.1.0",
     .fingerprint = 0xcb048a19a080cc33,
     .minimum_zig_version = "0.17.1",
-    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "README.md", "AGENTS.md" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "README.md", "AGENTS.md", "LICENSE" },
 }

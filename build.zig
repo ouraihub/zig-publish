@@ -75,6 +75,9 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "workflow", .module = workflow }},
     });
     const exe = b.addExecutable(.{ .name = "zig-publish", .root_module = main });
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    main.addOptions("cli_options", options);
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
@@ -105,4 +108,14 @@ pub fn build(b: *std.Build) void {
     }) });
     test_step.dependOn(&b.addRunArtifact(fixtures).step);
     test_step.dependOn(&b.addRunArtifact(verify_fixtures).step);
+}
+
+/// Run the CLI from the consuming project, not the dependency checkout.
+pub fn addPublishStep(b: *std.Build, dep: *std.Build.Dependency, options: struct { step_name: []const u8 = "publish" }) void {
+    const run = b.addRunArtifact(dep.artifact("zig-publish"));
+    run.setCwd(b.path("."));
+    run.setEnvironmentVariable("ZIG_EXE", b.graph.zig_exe);
+    run.setEnvironmentVariable("ZIG_PUBLISH_BUILD_STEP", "1");
+    run.addPassthruArgs();
+    b.step(options.step_name, "Manage project artifacts (-- init|build|run|verify|clean)").dependOn(&run.step);
 }
