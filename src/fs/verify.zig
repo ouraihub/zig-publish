@@ -1,6 +1,8 @@
 const std = @import("std");
 const config = @import("config");
 const paths = @import("path");
+const fs_paths = @import("fs_paths");
+const rules = @import("rules");
 const Io = std.Io;
 const eql = std.mem.eql;
 
@@ -16,7 +18,7 @@ pub fn run(allocator: std.mem.Allocator, io: Io, root: Io.Dir, cfg: config.Confi
         };
     }
     for (cfg.artifacts) |artifact| {
-        checkArtifact(allocator, io, root, artifact) catch |err| {
+        checkArtifact(allocator, io, root, artifact.source, artifact) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
             try out.print("verify {s} -> {s} ({s}): {s}\n", .{ artifact.source, artifact.destination, artifact.kind, @errorName(err) });
             result.findings += 1;
@@ -26,23 +28,21 @@ pub fn run(allocator: std.mem.Allocator, io: Io, root: Io.Dir, cfg: config.Confi
 }
 
 fn checkFile(io: Io, root: Io.Dir, name: []const u8) !u64 {
-    try paths.ensureNoSymlink(io, root, name);
+    try fs_paths.ensureNoSymlink(io, root, name);
     const stat = try root.statFile(io, name, .{ .follow_symlinks = false });
     if (stat.kind != .file) return error.NotOrdinaryFile;
     if (stat.size == 0) return error.EmptyFile;
     return stat.size;
 }
 
-fn checkArtifact(allocator: std.mem.Allocator, io: Io, root: Io.Dir, a: config.Artifact) !void {
+pub fn checkArtifact(allocator: std.mem.Allocator, io: Io, root: Io.Dir, path: []const u8, a: config.Artifact) !void {
     try paths.validate(a.destination);
-    const size = try checkFile(io, root, a.source);
-    const machine: ?u16 = if (eql(u8, a.kind, "pe-x64")) 0x8664 else if (eql(u8, a.kind, "pe-x86")) 0x14c else if (eql(u8, a.kind, "pe-arm64")) 0xaa64 else null;
-    const zip = eql(u8, a.kind, "zip");
-    if (!zip and machine == null and !eql(u8, a.kind, "file") and !eql(u8, a.kind, "license")) return error.UnknownArtifactKind;
-    if (a.subsystem != null and machine == null) return error.SubsystemRequiresPE;
-    if (a.entries.len != 0 and !zip) return error.EntriesRequireZip;
+    const size = try checkFile(io, root, path);
+    const kind = try rules.checkVerificationMetadata(a);
+    const machine = kind.machine();
+    const zip = kind == .zip;
     if (machine == null and !zip and a.sha256 == null) return;
-    const file = try root.openFile(io, a.source, .{});
+    const file = try root.openFile(io, path, .{ .follow_symlinks = false, .allow_directory = false });
     defer file.close(io);
     if (machine) |target| try checkPE(io, file, size, target, a.subsystem);
     if (zip) try checkZip(allocator, io, file, size, a.entries);
@@ -85,13 +85,8 @@ fn checkPE(io: Io, file: Io.File, size: u64, machine: u16, subsystem: ?u16) !voi
 }
 
 fn checkZip(allocator: std.mem.Allocator, io: Io, file: Io.File, size: u64, names: []const []const u8) !void {
-    if (names.len == 0) return error.MissingZipManifest;
-    var pending: std.StringHashMapUnmanaged(void) = .empty;
+    var pending = try rules.zipManifest(allocator, names);
     defer pending.deinit(allocator);
-    for (names) |name| {
-        try paths.validate(name);
-        if ((try pending.getOrPut(allocator, name)).found_existing) return error.DuplicateManifestEntry;
-    }
     var buf: [8192]u8 = undefined;
     var reader = file.reader(io, &buf);
     var it = try std.zip.Iterator.init(&reader);

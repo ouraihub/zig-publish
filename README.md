@@ -8,10 +8,17 @@ Run from a consumer repository root:
 
 ```text
 zig-publish check [--config zig-publish.json]
-zig-publish clean [--mode light|full] [--apply] [--config zig-publish.json]
-zig-publish verify [--config zig-publish.json]
+zig-publish build [--mode none|light|full] [--config zig-publish.json] [--release-plan FILE]
+zig-publish clean [--mode none|light|full] [--dry-run|--apply] [--config zig-publish.json]
+zig-publish verify [--config zig-publish.json] [--release-plan FILE]
 ```
 
-`clean` previews by default and only removes declared paths with `--apply`. Relative paths are required, traversal and symlink components are refused. `verify` checks ordinary files and `pe-x64` artifacts (MZ/PE signatures and AMD64 machine type).
+`check` validates the manifest. `verify` checks installed files in `dist/` against the declared artifact kinds, PE architecture and subsystem, SHA-256 digests, and ZIP entry lists. Paths must be relative to the project root. Traversal, symlinks, junctions, and hard-linked files are rejected.
 
-Configuration follows the contract in the ecosystem design: `artifacts`, `preserve`, and `clean.light`/`clean.full`; unknown JSON fields are rejected.
+`build` runs the declared tool version probes, checks, build and smoke commands, then verifies and installs artifacts. Use trusted manifests for `build`: commands run as argv. The default post-install cleanup mode is `light`. `clean` defaults to `full` and previews unless `--apply` is given. Mode `none` skips cleanup. `clean.light` and `clean.full` are separate explicit lists.
+
+For a reviewed release, run `zig-publish build --release-plan .zig-release/plan.json` from a clean Git root, then `zig-publish verify --release-plan .zig-release/plan.json`. The trusted build records the plan, code revision, manifest and installed SHA-256 digests in `zig-out/zig-publish-receipt.json`. Keep build outputs ignored by Git. Committed documentation changes are allowed; another code revision, changed outputs or missing receipt require rebuilding. Ordinary `verify` checks structure only. Local receipts detect stale builds, not deliberate forgery.
+
+Set `ZIG_EXE` to an absolute path to pin Zig. Its directory also comes first on the child PATH for nested tool invocations. Plan-bound builds and verification require Git. Preserved directories must retain the same files and subdirectories, including empty ones. A pre-existing `initialize` target must pass its artifact checks before any replacement; invalid user configuration is never overwritten.
+
+The CLI reports the failed stage on stderr. Codes are 2 for usage, 3 for manifest validation, 4 for toolchain, 5 for pre-build checks, 6 for build, 7 for smoke, 8 for artifact verification, 9 for install, 10 for preservation checks, and 11 for cleanup. If cleanup fails after installation, the installed artifacts remain in `dist/`.

@@ -43,7 +43,8 @@ test "a truncated executable cannot pass with only MZ and an AMD64 signature" {
     defer tmp.cleanup();
     var bytes: [128]u8 = undefined;
     @memset(&bytes, 0);
-    bytes[0] = 'M'; bytes[1] = 'Z';
+    bytes[0] = 'M';
+    bytes[1] = 'Z';
     std.mem.writeInt(u32, bytes[60..64], 64, .little);
     @memcpy(bytes[64..68], "PE\x00\x00");
     std.mem.writeInt(u16, bytes[68..70], 0x8664, .little);
